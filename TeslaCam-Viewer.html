@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeslaCam Sortierer</title>
+<style>
+:root{
+  --bg:#12151c; --panel:#1a1f2a; --panel2:#222836; --line:#2d3546;
+  --text:#e8ecf4; --mute:#8d97ab; --acc:#4cc2ff; --acc2:#2a8fd0;
+  --warn:#ffb347; --bad:#ff5d6c; --ok:#4ade80; --r:12px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc2);border-color:var(--acc);color:#fff}
+button.danger{background:#3a1d24;border-color:#6b2a35;color:#ffb3bb}
+button.danger:hover{background:var(--bad);color:#fff;border-color:var(--bad)}
+button.primary{background:var(--acc2);border-color:var(--acc);color:#fff}
+kbd{background:#0c0f15;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font:11px ui-monospace,Menlo,monospace;color:var(--mute)}
+[hidden]{display:none!important}
+
+#start{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+#start h1{margin:0;font-size:28px}
+#start p{color:var(--mute);max-width:460px;margin:0}
+#start button{padding:12px 22px;font-size:16px}
+
+#app{height:100%;display:grid;grid-template-columns:340px 1fr}
+#side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#sideHead{padding:12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+#stats{color:var(--mute);font-size:12px}
+#filters{display:flex;gap:6px;flex-wrap:wrap}
+#filters button{padding:3px 10px;font-size:12px;border-radius:99px}
+#list{overflow:auto;flex:1;padding:8px;display:flex;flex-direction:column;gap:6px}
+.card{display:grid;grid-template-columns:84px 1fr;gap:10px;padding:7px;border:1px solid transparent;border-radius:var(--r);background:var(--panel2);cursor:pointer}
+.card:hover{border-color:var(--line)}
+.card.active{border-color:var(--acc);background:#1d2a3a}
+.card.kept{opacity:.55}
+.card .th{width:84px;height:63px;border-radius:7px;background:#0c0f15 center/cover;display:block}
+.card .t1{font-weight:600}
+.card .t2{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .meta{margin-top:3px;display:flex;gap:5px;flex-wrap:wrap}
+.tag{font-size:11px;padding:1px 7px;border-radius:99px;background:#0c0f15;color:var(--mute)}
+.tag.sentry{color:var(--warn)} .tag.saved{color:var(--acc)} .tag.keep{color:var(--ok)}
+
+#main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:14px;gap:10px}
+#info{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+#info .why{font-size:19px;font-weight:700}
+#info .sub{color:var(--mute)}
+#stage{flex:1;min-height:0;display:grid;gap:6px;background:#000;border-radius:var(--r);overflow:hidden;position:relative}
+#stage.single{grid-template-columns:1fr}
+#stage.quad{grid-template-columns:1fr 1fr;grid-auto-rows:1fr}
+.cell{position:relative;min-height:0;min-width:0;background:#000}
+.cell video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.cell .lbl{position:absolute;left:8px;top:8px;background:#000a;padding:2px 8px;border-radius:99px;font-size:12px}
+.cell.trig{outline:3px solid var(--warn);outline-offset:-3px}
+.cell.trig .lbl{background:var(--warn);color:#1a1200;font-weight:700}
+select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:4px 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cell .miss{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+#stage.quad .cell{cursor:pointer}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:16px}
+
+#ctrl{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#scrubWrap{position:relative;flex:1;min-width:200px;height:26px;display:flex;align-items:center}
+#scrub{width:100%;margin:0;accent-color:var(--acc)}
+#mark{position:absolute;top:2px;bottom:2px;width:3px;border-radius:2px;background:var(--warn);pointer-events:none;box-shadow:0 0 6px var(--warn)}
+#time{font-variant-numeric:tabular-nums;color:var(--mute);min-width:96px;text-align:right}
+.grp{display:flex;gap:4px}
+.grow{flex:1}
+#modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:10}
+#modal .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;max-width:440px;display:flex;flex-direction:column;gap:12px}
+#modal h3{margin:0;color:#ffb3bb}
+#modal .btns{display:flex;gap:8px;justify-content:flex-end}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 16px;border-radius:99px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+#help{color:var(--mute);font-size:12px;display:flex;gap:12px;flex-wrap:wrap}
+@media (max-width:900px){#app{grid-template-columns:240px 1fr}}
+</style>
+</head>
+<body>
+
+<div id="start">
+  <h1>🚗 TeslaCam Sortierer</h1>
+  <p id="startP"></p>
+  <button id="pick" class="primary"></button>
+  <button id="reopen" hidden></button>
+  <p id="browserWarn" style="color:var(--warn)" hidden></p>
+  <select class="lang"><option value="de">Deutsch</option><option value="en">English</option></select>
+</div>
+
+<div id="app" hidden>
+  <aside id="side">
+    <div id="sideHead">
+      <div class="top"><div id="stats"></div><select class="lang"><option value="de">Deutsch</option><option value="en">English</option></select></div>
+      <div id="filters">
+        <button data-f="saved" class="on"></button>
+        <button data-f="sentry" class="on"></button>
+        <button data-f="hidekept"></button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </aside>
+
+  <section id="main">
+    <div id="info"></div>
+    <div id="stage" class="single"><div id="empty"></div></div>
+    <div id="ctrl">
+      <div class="row">
+        <button id="bPlay" style="min-width:44px">⏸</button>
+        <div id="scrubWrap"><input id="scrub" type="range" min="0" max="60" step="0.1" value="0"><div id="mark" hidden></div></div>
+        <div id="time">0:00 / 0:00</div>
+      </div>
+      <div class="row">
+        <div class="grp" id="camBtns"></div>
+        <div class="grp"><button id="bQuad"></button></div>
+        <div class="grp" id="speedBtns"></div>
+        <div class="grp"><button id="bEvt"></button></div>
+        <span class="grow"></span>
+        <div class="grp">
+          <button id="bPrev"></button>
+          <button id="bNext"></button>
+          <button id="bKeep"></button>
+          <button id="bDel" class="danger"></button>
+        </div>
+      </div>
+      <div id="help"></div>
+    </div>
+  </section>
+</div>
+
+<div id="modal" hidden><div class="box">
+  <h3 id="mTitle"></h3>
+  <div id="modalText"></div>
+  <div class="btns"><button id="mNo"></button><button id="mYes" class="danger"></button></div>
+</div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ---------- Konfiguration ---------- */
+// Kameranummer in event.json -> Dateiname-Suffix. Per Abgleich mit den thumb.png ermittelt (0/1 vorne, 5 links, 6 rechts).
+const CAM_MAP={0:'front',1:'front',5:'left_repeater',6:'right_repeater'};
+const CAM_KEY={front:'cFront',back:'cBack',left_repeater:'cLeft',right_repeater:'cRight',left_pillar:'cLeftP',right_pillar:'cRightP'};
+const CAM_ORDER=['front','back','left_repeater','right_repeater','left_pillar','right_pillar'];
+const I18N={
+de:{startP:'Wähle den Ordner <b>TeslaCam</b> auf dem Stick (oder den ganzen Stick). Die Seite zeigt dir pro Ereignis den relevanten Moment, du wechselst die Kamera und löschst, was weg kann.',
+ pick:'TeslaCam-Ordner wählen …',reopen:n=>`Zuletzt verwendet: „${n}“ erneut öffnen`,warn:'Dieser Browser kann keine Ordner verwalten. Bitte Chrome oder Edge verwenden.',
+ noPerm:'Zugriff nicht erlaubt',gone:'Ordner nicht mehr erreichbar – bitte neu wählen',
+ fSaved:'Saved',fSentry:'Sentry',fHide:'Behaltene ausblenden',reading:'Lese Stick …',pickEvent:'Ereignis links auswählen',none:'Keine Ereignisse mehr 🎉',
+ events:'Ereignisse',counting:'(zählt noch …)',quad:'Alle Kameras',evt:'Zum Ereignis',prev:'Zurück',next:'Weiter',keep:'Behalten',del:'Löschen',
+ cFront:'Vorne',cBack:'Hinten',cLeft:'Links',cRight:'Rechts',cLeftP:'Links (Säule)',cRightP:'Rechts (Säule)',trigger:'Auslöser',missing:'Kamera fehlt in dieser Minute',
+ rHonk:'Hupe betätigt',rVoice:'Sprachbefehl',rDash:'Dashcam-Multifunktionstaste',rSentry:'Sentry: Objekt erkannt',rNone:'Kein event.json',
+ unknownPlace:'Ort unbekannt',evtAt:'Ereignis bei',min:'Min',minutes:'Minuten',allCams:'alle Kameras',camUnknown:'Kamera {n} unbekannt',
+ hSpace:'Leertaste',hPause:'Pause',hSeek:'±5 s',hSeek2:'±30 s',hFrame:'Einzelbild',hCam:'Kamera',hSpeed:'Tempo −/+',
+ kept:'✓ behalten',keptToast:'Als „behalten“ markiert',delTitle:'Ereignis endgültig löschen?',
+ delBody:'Der komplette Ordner <code>{id}</code> wird <b>endgültig</b> vom Stick gelöscht (kein Papierkorb).',cancel:'Abbrechen',delYes:'Endgültig löschen',
+ delFail:'Löschen fehlgeschlagen: ',deleted:'Gelöscht ({s} frei)',delKey:'⌫'},
+en:{startP:'Choose the <b>TeslaCam</b> folder on the stick (or the whole stick). For each event the page shows the relevant moment; you switch cameras and delete what you don\'t need.',
+ pick:'Choose TeslaCam folder …',reopen:n=>`Reopen last used: “${n}”`,warn:'This browser cannot manage folders. Please use Chrome or Edge.',
+ noPerm:'Access not granted',gone:'Folder no longer reachable – please choose again',
+ fSaved:'Saved',fSentry:'Sentry',fHide:'Hide kept',reading:'Reading stick …',pickEvent:'Select an event on the left',none:'No events left 🎉',
+ events:'events',counting:'(counting …)',quad:'All cameras',evt:'Go to event',prev:'Back',next:'Next',keep:'Keep',del:'Delete',
+ cFront:'Front',cBack:'Back',cLeft:'Left',cRight:'Right',cLeftP:'Left (pillar)',cRightP:'Right (pillar)',trigger:'Trigger',missing:'Camera missing in this minute',
+ rHonk:'Horn pressed',rVoice:'Voice command',rDash:'Dashcam multifunction button',rSentry:'Sentry: object detected',rNone:'No event.json',
+ unknownPlace:'Unknown place',evtAt:'Event at',min:'min',minutes:'minutes',allCams:'all cameras',camUnknown:'camera {n} unknown',
+ hSpace:'Space',hPause:'Pause',hSeek:'±5 s',hSeek2:'±30 s',hFrame:'Frame step',hCam:'Camera',hSpeed:'Speed −/+',
+ kept:'✓ kept',keptToast:'Marked as “keep”',delTitle:'Delete event permanently?',
+ delBody:'The whole folder <code>{id}</code> will be <b>permanently</b> deleted from the stick (no trash).',cancel:'Cancel',delYes:'Delete permanently',
+ delFail:'Delete failed: ',deleted:'Deleted ({s} freed)',delKey:'⌫'}
+};
+const REASON_KEY={user_interaction_honk:'rHonk',user_interaction_voice:'rVoice',user_interaction_dashcam_multifunction_selected:'rDash',sentry_aware_object_detection:'rSentry'};
+let LANG=localStorage.getItem('tcv-lang')||((navigator.language||'de').startsWith('de')?'de':'en');
+const t=(k,v)=>{let x=I18N[LANG][k]??I18N.de[k]??k;if(typeof x==='function')return x(v);if(v&&typeof v==='object')for(const a in v)x=x.replace('{'+a+'}',v[a]);return x};
+let dayFmt;
+const SPEEDS=[0.5,1,2,4];
+const PRE_ROLL=10; // Sekunden vor dem Ereignis starten
+
+/* ---------- Helfer ---------- */
+const $=s=>document.querySelector(s);
+const fmt=s=>{s=Math.max(0,s|0);return (s/60|0)+':'+String(s%60).padStart(2,'0')};
+const fmtSize=b=>b==null?'…':b>=1e9?(b/1e9).toFixed(1)+' GB':(b/1e6|0)+' MB';
+const pool=n=>{let a=0,q=[];return fn=>new Promise((res,rej)=>{const run=()=>{a++;fn().then(res,rej).finally(()=>{a--;q.length&&q.shift()()})};a<n?run():q.push(run)})};
+const ioPool=pool(6);
+let toastT;
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),2600)}
+const keepSet=new Set(JSON.parse(localStorage.getItem('tcv-keep')||'[]'));
+const saveKeep=()=>localStorage.setItem('tcv-keep',JSON.stringify([...keepSet]));
+
+/* gemerkter Ordner (IndexedDB), damit nicht jedes Mal neu gewählt werden muss */
+const idb=()=>new Promise((r,j)=>{const q=indexedDB.open('tcv',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
+async function kvGet(k){try{const d=await idb();return await new Promise(r=>{const t=d.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>r(t.result);t.onerror=()=>r(null)})}catch{return null}}
+async function kvSet(k,v){try{const d=await idb();d.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch{}}
+
+/* ---------- Zustand ---------- */
+const S={events:[],cur:null,filter:{saved:true,sentry:true,hidekept:false},
+  segs:[],off:[],dur:[],total:60,idx:0,cam:'front',cams:[],quad:false,speed:1,
+  videos:[],urls:[],playing:true,dragging:false,tok:0,tEvent:null,root:null};
+
+/* ---------- Ordner einlesen ---------- */
+async function openRoot(h){
+  let cam=h;
+  if(h.name!=='TeslaCam'){try{cam=await h.getDirectoryHandle('TeslaCam')}catch{cam=h}}
+  S.root=cam; await kvSet('root',h);
+  $('#start').hidden=true; $('#app').hidden=false;
+  await scan(cam);
+}
+async function scan(root){
+  S.events=[]; S.cur=null; $('#list').innerHTML=`<div style="color:var(--mute);padding:12px">${t('reading')}</div>`;
+  for(const type of ['SavedClips','SentryClips']){
+    let th; try{th=await root.getDirectoryHandle(type)}catch{continue}
+    for await(const [name,h] of th.entries()){
+      if(h.kind!=='directory'||name.startsWith('.'))continue;
+      const ev={id:type+'/'+name,type:type==='SavedClips'?'saved':'sentry',name,dir:h,parent:th,files:new Map(),info:null,size:null,thumb:null};
+      for await(const [fn,fh] of h.entries()){ if(fh.kind==='file'&&!fn.startsWith('.'))ev.files.set(fn,fh) }
+      if(ev.files.has('event.json')){try{ev.info=JSON.parse(await (await ev.files.get('event.json').getFile()).text())}catch{}}
+      ev.ts=ev.info?.timestamp?new Date(ev.info.timestamp):parseName(name);
+      buildSegs(ev);
+      if(ev.segs.length)S.events.push(ev);
+    }
+  }
+  S.events.sort((a,b)=>b.ts-a.ts);
+  renderList(); selectEvent(visible()[0]||null);
+  S.events.forEach(ev=>ioPool(()=>calcSize(ev)));
+  S.events.forEach(ev=>ioPool(()=>loadThumb(ev)));
+}
+function parseName(n){const m=n.match(/(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)/);return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]):new Date(0)}
+function buildSegs(ev){
+  const map=new Map();
+  for(const [fn,h] of ev.files){
+    const m=fn.match(/^(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)-(.+)\.mp4$/); if(!m)continue;
+    if(!map.has(m[1]))map.set(m[1],{key:m[1],start:parseName(m[1]),files:{}});
+    map.get(m[1]).files[m[2]]=h;
+  }
+  ev.segs=[...map.values()].sort((a,b)=>a.start-b.start);
+  ev.cams=CAM_ORDER.filter(c=>ev.segs.some(s=>s.files[c]));
+  for(const s of ev.segs)for(const c of Object.keys(s.files))if(!ev.cams.includes(c))ev.cams.push(c);
+}
+async function calcSize(ev){
+  let sum=0; for(const [fn,h] of ev.files){ if(!fn.endsWith('.mp4'))continue; try{sum+=(await h.getFile()).size}catch{} }
+  ev.size=sum; updateCard(ev); updateStats(); if(S.cur===ev)renderInfo();
+}
+async function loadThumb(ev){
+  const h=ev.files.get('thumb.png'); if(!h)return;
+  try{ev.thumb=URL.createObjectURL(await h.getFile()); updateCard(ev)}catch{}
+}
+
+/* ---------- Liste ---------- */
+const visible=()=>S.events.filter(e=>S.filter[e.type]&&!(S.filter.hidekept&&keepSet.has(e.id)));
+function reasonOf(ev){const r=ev.info?.reason;return r?(REASON_KEY[r]?t(REASON_KEY[r]):r.replace(/_/g,' ')):t('rNone')}
+const camLabel=c=>CAM_KEY[c]?t(CAM_KEY[c]):c;
+function placeOf(ev){const i=ev.info||{};return [i.street,i.city].filter(Boolean).join(', ')}
+function cardHTML(ev){
+  return `<span class="th" style="${ev.thumb?`background-image:url(${ev.thumb})`:''}"></span>
+  <div style="min-width:0"><div class="t1">${dayFmt.format(ev.ts)}</div>
+  <div class="t2">${esc(reasonOf(ev))}</div><div class="t2">${esc(placeOf(ev))}</div>
+  <div class="meta"><span class="tag ${ev.type}">${ev.type==='saved'?'Saved':'Sentry'}</span><span class="tag">${ev.segs.length} ${t('min')}</span><span class="tag">${fmtSize(ev.size)}</span>${keepSet.has(ev.id)?`<span class="tag keep">${t('kept')}</span>`:''}</div></div>`;
+}
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function renderList(){
+  const l=$('#list'); l.innerHTML='';
+  for(const ev of visible()){
+    const d=document.createElement('div'); d.className='card'; d.dataset.id=ev.id; d.innerHTML=cardHTML(ev);
+    d.onclick=()=>selectEvent(ev); ev.el=d; l.appendChild(d);
+  }
+  markActive(); updateStats();
+}
+function updateCard(ev){ if(!ev.el)return; ev.el.innerHTML=cardHTML(ev); ev.el.classList.toggle('kept',keepSet.has(ev.id)) }
+function markActive(){ document.querySelectorAll('.card').forEach(c=>c.classList.toggle('active',S.cur&&c.dataset.id===S.cur.id)) }
+function updateStats(){
+  const all=S.events, tot=all.reduce((a,e)=>a+(e.size||0),0), pending=all.some(e=>e.size==null);
+  $('#stats').textContent=`${all.length} ${t('events')} · ${fmtSize(tot)}${pending?' '+t('counting'):''}`;
+}
+document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{
+  const f=b.dataset.f; S.filter[f]=!S.filter[f]; b.classList.toggle('on',S.filter[f]); renderList();
+  if(S.cur&&!visible().includes(S.cur))selectEvent(visible()[0]||null);
+});
+
+/* ---------- Ereignis laden ---------- */
+async function selectEvent(ev){
+  S.tok++; stopVideos();
+  S.cur=ev; markActive();
+  if(!ev){ $('#info').innerHTML=''; $('#stage').innerHTML=`<div id="empty">${t('none')}</div>`; return }
+  ev.el?.scrollIntoView({block:'nearest'});
+  S.segs=ev.segs; S.cams=ev.cams;
+  const t0=S.segs[0].start;
+  S.off=S.segs.map(s=>(s.start-t0)/1000);
+  S.dur=S.segs.map((s,i)=>i<S.segs.length-1?S.off[i+1]-S.off[i]:60);
+  S.total=S.off.at(-1)+S.dur.at(-1);
+  S.tEvent=ev.info?.timestamp?(ev.ts-t0)/1000:null;
+  const want=CAM_MAP[ev.info?.camera];
+  S.cam=S.cams.includes(want)?want:(S.cams[0]||'front'); S.trig=S.cams.includes(want)?want:null; S.quad=S.cams.length>1;
+  renderInfo(); renderCamBtns(); renderScrub();
+  seekGlobal(Math.max(0,(S.tEvent??0)-PRE_ROLL),true);
+  measureLast(ev);
+}
+async function measureLast(ev){ // echte Länge des letzten Segments (Ereignis liegt oft dort)
+  const s=ev.segs.at(-1), f=s.files[S.cam]||Object.values(s.files)[0]; if(!f)return;
+  const v=document.createElement('video'); v.preload='metadata'; let u;
+  try{u=URL.createObjectURL(await f.getFile())}catch{return}
+  v.onloadedmetadata=()=>{ if(S.cur===ev&&isFinite(v.duration)){S.dur[S.dur.length-1]=v.duration;S.total=S.off.at(-1)+v.duration;renderScrub()} URL.revokeObjectURL(u) };
+  v.onerror=()=>URL.revokeObjectURL(u); v.src=u;
+}
+function renderInfo(){
+  const ev=S.cur,i=ev.info||{};
+  const when=S.tEvent!=null?` · ${t('evtAt')} ${fmt(S.tEvent)}`:'';
+  $('#info').innerHTML=`<div><div class="why">${esc(reasonOf(ev))}</div>
+   <div class="sub">${dayFmt.format(ev.ts)} · ${esc(placeOf(ev)||t('unknownPlace'))}${when}</div>
+   <div class="sub">${ev.segs.length} ${t('minutes')} · ${fmtSize(ev.size)}${i.camera!=null&&!CAM_MAP[i.camera]?` · ⚠ ${esc(t('camUnknown',{n:i.camera}))}`:''}</div></div>
+   <div class="sub" style="text-align:right">${esc(ev.id)}</div>`;
+  $('#bKeep').classList.toggle('on',keepSet.has(ev.id));
+}
+function renderCamBtns(){
+  const b=$('#camBtns'); b.innerHTML='';
+  S.cams.forEach((c,i)=>{const e=document.createElement('button');e.className=(!S.quad&&c===S.cam)?'on':'';e.innerHTML=`${esc(camLabel(c))}${c===S.trig?' ⚡':''} <kbd>${i+1}</kbd>`;e.onclick=()=>setCam(c);b.appendChild(e)});
+  $('#bQuad').classList.toggle('on',S.quad);
+  const sp=$('#speedBtns'); sp.innerHTML='';
+  SPEEDS.forEach(x=>{const e=document.createElement('button');e.textContent=x+'×';e.className=x===S.speed?'on':'';e.onclick=()=>setSpeed(x);sp.appendChild(e)});
+}
+function renderScrub(){
+  const sc=$('#scrub'); sc.max=S.total;
+  const m=$('#mark'); if(S.tEvent!=null){m.hidden=false;const w=sc.clientWidth-16; m.style.left=(8+w*S.tEvent/S.total-1.5)+'px'}else m.hidden=true;
+  updateTime();
+}
+
+/* ---------- Wiedergabe ---------- */
+function stopVideos(){ S.videos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()}); S.urls.forEach(u=>URL.revokeObjectURL(u)); S.urls=[]; S.videos=[] }
+const gNow=()=>S.videos[0]?S.off[S.idx]+(S.videos[0].currentTime||0):S.off[S.idx]||0;
+function findIdx(g){let k=0;for(let i=0;i<S.off.length;i++)if(S.off[i]<=g)k=i;return k}
+async function setSegment(i,local,play){
+  const tok=++S.tok; stopVideos(); S.idx=i;
+  const cams=S.quad?S.cams:[S.cam]; const stage=$('#stage');
+  stage.className=S.quad?'quad':'single'; stage.innerHTML='';
+  const seg=S.segs[i], vids=[];
+  for(const c of cams){
+    const cell=document.createElement('div'); cell.className='cell'+(c===S.trig?' trig':'');
+    const lbl=document.createElement('div'); lbl.className='lbl'; lbl.textContent=(c===S.trig?'⚡ ':'')+camLabel(c)+(c===S.trig?' · '+t('trigger'):''); cell.appendChild(lbl);
+    if(S.quad)cell.onclick=()=>{S.quad=false;setCam(c)};
+    const f=seg.files[c];
+    if(!f){const m=document.createElement('div');m.className='miss';m.textContent=t('missing');cell.appendChild(m);stage.appendChild(cell);continue}
+    const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto'; cell.appendChild(v); stage.appendChild(cell); vids.push([v,f]);
+  }
+  const ready=[];
+  for(const [v,f] of vids){
+    let u; try{u=URL.createObjectURL(await f.getFile())}catch(e){continue}
+    if(tok!==S.tok){URL.revokeObjectURL(u);return}
+    S.urls.push(u); v.src=u; S.videos.push(v);
+    ready.push(new Promise(r=>{v.onloadedmetadata=()=>{v.currentTime=Math.min(local,v.duration||local);v.playbackRate=S.speed;r()};v.onerror=()=>r()}));
+  }
+  await Promise.all(ready); if(tok!==S.tok)return;
+  const m=S.videos[0]; if(!m)return;
+  m.ontimeupdate=updateTime; m.onended=()=>nextSegment(tok);
+  if(play)playAll(); else updateTime();
+}
+function nextSegment(tok){ if(tok!==S.tok)return; if(S.idx+1<S.segs.length)setSegment(S.idx+1,0,S.playing); else {S.playing=false;syncPlayBtn()} }
+function playAll(){S.playing=true;S.videos.forEach(v=>v.play().catch(()=>{}));syncPlayBtn();loop()}
+function pauseAll(){S.playing=false;S.videos.forEach(v=>v.pause());syncPlayBtn()}
+function syncPlayBtn(){$('#bPlay').textContent=S.playing?'⏸':'▶'}
+function loop(){ // Kameras im Vierer-Modus gleich halten
+  if(!S.playing)return; const m=S.videos[0];
+  if(m)for(let k=1;k<S.videos.length;k++){const v=S.videos[k];if(Math.abs(v.currentTime-m.currentTime)>0.3)v.currentTime=m.currentTime}
+  requestAnimationFrame(loop);
+}
+function seekGlobal(g,play){
+  g=Math.min(Math.max(0,g),Math.max(0,S.total-0.1)); const i=findIdx(g), local=g-S.off[i];
+  const p=play??S.playing;
+  if(i===S.idx&&S.videos.length&&S.videos[0].readyState>0){S.videos.forEach(v=>v.currentTime=local);updateTime()}
+  else {S.playing=p;setSegment(i,local,p);syncPlayBtn();return}
+  syncPlayBtn();
+}
+function updateTime(){
+  const g=gNow(); if(!S.dragging)$('#scrub').value=g;
+  $('#time').textContent=`${fmt(g)} / ${fmt(S.total)}`;
+}
+function setCam(c){
+  const g=gNow(); S.cam=c; S.quad=false; renderCamBtns(); setSegment(S.idx,g-S.off[S.idx],S.playing);
+}
+function toggleQuad(){ const g=gNow(); S.quad=!S.quad; renderCamBtns(); setSegment(S.idx,g-S.off[S.idx],S.playing) }
+function setSpeed(x){S.speed=x;S.videos.forEach(v=>v.playbackRate=x);renderCamBtns()}
+
+/* ---------- Aktionen ---------- */
+function step(d){
+  const l=visible(); if(!l.length)return; const i=l.indexOf(S.cur);
+  const n=l[Math.min(Math.max(0,i+d),l.length-1)]; if(n&&n!==S.cur)selectEvent(n);
+}
+function toggleKeep(){
+  const ev=S.cur; if(!ev)return;
+  keepSet.has(ev.id)?keepSet.delete(ev.id):keepSet.add(ev.id); saveKeep(); updateCard(ev); renderInfo();
+  if(keepSet.has(ev.id)){toast(t('keptToast'));step(1)}
+}
+function askDelete(){
+  const ev=S.cur; if(!ev)return;
+  $('#modalText').innerHTML=`<b>${esc(reasonOf(ev))}</b><br>${dayFmt.format(ev.ts)} · ${esc(placeOf(ev))}<br>${ev.segs.length} ${t('minutes')} · ${fmtSize(ev.size)} · ${t('allCams')}<br><br>${t('delBody',{id:esc(ev.id)})}`;
+  $('#modal').hidden=false; $('#mYes').focus();
+}
+async function doDelete(){
+  const ev=S.cur; $('#modal').hidden=true; if(!ev)return;
+  const l=visible(), i=l.indexOf(ev), next=l[i+1]||l[i-1]||null;
+  S.tok++; stopVideos();
+  try{ await ev.parent.removeEntry(ev.name,{recursive:true}) }
+  catch(e){ toast(t('delFail')+(e.message||e.name)); selectEvent(ev); return }
+  if(ev.thumb)URL.revokeObjectURL(ev.thumb);
+  S.events=S.events.filter(x=>x!==ev); keepSet.delete(ev.id); saveKeep();
+  ev.el?.remove(); updateStats(); toast(t('deleted',{s:fmtSize(ev.size)}));
+  selectEvent(next);
+}
+
+/* ---------- Eingabe ---------- */
+$('#bPlay').onclick=()=>S.playing?pauseAll():playAll();
+$('#bQuad').onclick=toggleQuad;
+$('#bEvt').onclick=()=>S.tEvent!=null&&seekGlobal(Math.max(0,S.tEvent-PRE_ROLL));
+$('#bPrev').onclick=()=>step(-1); $('#bNext').onclick=()=>step(1);
+$('#bKeep').onclick=toggleKeep; $('#bDel').onclick=askDelete;
+$('#mNo').onclick=()=>$('#modal').hidden=true; $('#mYes').onclick=doDelete;
+const sc=$('#scrub');
+sc.addEventListener('pointerdown',()=>S.dragging=true);
+sc.addEventListener('input',()=>{S.dragging=true;seekGlobal(+sc.value)});
+sc.addEventListener('change',()=>{S.dragging=false});
+window.addEventListener('pointerup',()=>{S.dragging=false});
+window.addEventListener('resize',()=>S.cur&&renderScrub());
+
+document.addEventListener('keydown',e=>{
+  if(!$('#modal').hidden){ if(e.key==='Escape')$('#modal').hidden=true; else if(e.key==='Enter'){e.preventDefault();doDelete()} return }
+  if(e.metaKey||e.ctrlKey||e.altKey||$('#app').hidden)return;
+  const k=e.key; let h=true;
+  if(k===' ')S.playing?pauseAll():playAll();
+  else if(k==='ArrowRight')seekGlobal(gNow()+5);
+  else if(k==='ArrowLeft')seekGlobal(gNow()-5);
+  else if(k==='l'||k==='L')seekGlobal(gNow()+30);
+  else if(k==='j'||k==='J')seekGlobal(gNow()-30);
+  else if(k==='.'||k===','){pauseAll();const v=S.videos[0];if(v)seekGlobal(gNow()+(k==='.'?1:-1)/30,false)}
+  else if(k==='ArrowDown'||k==='n'||k==='N')step(1);
+  else if(k==='ArrowUp'||k==='p'||k==='P')step(-1);
+  else if(k>='1'&&k<='6'&&S.cams[+k-1])setCam(S.cams[+k-1]);
+  else if(k==='q'||k==='Q')toggleQuad();
+  else if(k==='e'||k==='E')$('#bEvt').click();
+  else if(k==='k'||k==='K')toggleKeep();
+  else if(k==='Delete'||k==='Backspace')askDelete();
+  else if(k==='9'||k==='0'){const i=SPEEDS.indexOf(S.speed);setSpeed(SPEEDS[Math.min(SPEEDS.length-1,Math.max(0,i+(k==='0'?1:-1)))])}
+  else h=false;
+  if(h)e.preventDefault();
+});
+
+/* ---------- Sprache ---------- */
+function applyLang(){
+  document.documentElement.lang=LANG; localStorage.setItem('tcv-lang',LANG);
+  dayFmt=new Intl.DateTimeFormat(LANG==='de'?'de-DE':'en-GB',{weekday:'short',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
+  document.querySelectorAll('.lang').forEach(x=>x.value=LANG);
+  $('#startP').innerHTML=t('startP'); $('#pick').textContent=t('pick'); $('#browserWarn').textContent=t('warn');
+  const f=document.querySelectorAll('#filters button'); f[0].textContent=t('fSaved'); f[1].textContent=t('fSentry'); f[2].textContent=t('fHide');
+  $('#bQuad').innerHTML=`${t('quad')} <kbd>Q</kbd>`; $('#bEvt').innerHTML=`${t('evt')} <kbd>E</kbd>`;
+  $('#bPrev').innerHTML=`◀ ${t('prev')} <kbd>↑</kbd>`; $('#bNext').innerHTML=`${t('next')} ▶ <kbd>↓</kbd>`;
+  $('#bKeep').innerHTML=`${t('keep')} <kbd>K</kbd>`; $('#bDel').innerHTML=`${t('del')} <kbd>⌫</kbd><kbd>Del</kbd>`;
+  $('#mTitle').textContent=t('delTitle'); $('#mNo').innerHTML=`${t('cancel')} <kbd>Esc</kbd>`; $('#mYes').innerHTML=`${t('delYes')} <kbd>Enter</kbd>`;
+  $('#help').innerHTML=`<span><kbd>${t('hSpace')}</kbd> ${t('hPause')}</span><span><kbd>←</kbd><kbd>→</kbd> ${t('hSeek')}</span><span><kbd>J</kbd><kbd>L</kbd> ${t('hSeek2')}</span><span><kbd>,</kbd><kbd>.</kbd> ${t('hFrame')}</span><span><kbd>1</kbd>–<kbd>6</kbd> ${t('hCam')}</span><span><kbd>9</kbd><kbd>0</kbd> ${t('hSpeed')}</span>`;
+  const e=$('#empty'); if(e)e.textContent=S.events.length?t('none'):t('pickEvent');
+  if(S.lastName){const b=$('#reopen');b.textContent=t('reopen',S.lastName)}
+  if(!$('#app').hidden){ updateStats(); renderList(); if(S.cur){renderInfo();renderCamBtns();S.cur.segs&&setSegment(S.idx,Math.max(0,gNow()-S.off[S.idx]),S.playing)} }
+}
+document.querySelectorAll('.lang').forEach(x=>x.onchange=()=>{LANG=x.value;applyLang()});
+
+/* ---------- Start ---------- */
+(async()=>{
+  applyLang();
+  if(!window.showDirectoryPicker){$('#browserWarn').hidden=false;$('#pick').disabled=true;return}
+  $('#pick').onclick=async()=>{try{openRoot(await showDirectoryPicker({mode:'readwrite',id:'teslacam'}))}catch{}};
+  const last=await kvGet('root');
+  if(last){
+    S.lastName=last.name; const b=$('#reopen'); b.hidden=false; b.textContent=t('reopen',last.name);
+    b.onclick=async()=>{ try{ if(await last.requestPermission({mode:'readwrite'})==='granted')openRoot(last); else toast(t('noPerm')) }catch{ toast(t('gone')); b.hidden=true } };
+  }
+})();
+</script>
+</body>
+</html>
